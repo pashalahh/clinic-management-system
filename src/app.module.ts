@@ -7,6 +7,8 @@ import { DokterModule } from './dokter/dokter.module.js';
 import { DepartemenModule } from './departemen/departemen.module.js';
 import { JanjiTemuModule } from './janji-temu/janji-temu.module.js';
 import { RekamMedisModule } from './rekam-medis/rekam-medis.module.js';
+import { ObatModule } from './obat/obat.module.js';
+import { TagihanModule } from './tagihan/tagihan.module.js';
 import Joi from 'joi';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LogMiddlewareMiddleware } from './middleware/log-middleware/log-middleware.middleware.js';
@@ -47,7 +49,9 @@ import { LogMiddlewareMiddleware } from './middleware/log-middleware/log-middlew
     DokterModule, 
     DepartemenModule, 
     JanjiTemuModule, 
-    RekamMedisModule
+    RekamMedisModule,
+    ObatModule,
+    TagihanModule,
   ],
   controllers: [AppController],
   providers: [AppService],

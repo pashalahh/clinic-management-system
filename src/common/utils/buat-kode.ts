@@ -7,6 +7,17 @@ function tanggalHariIni(): string {
     return `${tahun}${bulan}${hari}`;
 }
 
+// Huruf/angka yang mudah dibaca 
+const KARAKTER = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function acakKarakter(panjang: number): string {
+    let hasil = '';
+    for (let i = 0; i < panjang; i++) {
+        hasil += KARAKTER[Math.floor(Math.random() * KARAKTER.length)];
+    }
+    return hasil;
+}
+
 // Contoh hasil: RM-20261110-4821 (4 digit angka acak)
 export function buatNomorRekamMedis(): string {
     const acak = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
@@ -15,10 +26,10 @@ export function buatNomorRekamMedis(): string {
 
 // Contoh hasil: JT-20261110-K7Q2X (5 karakter huruf besar/angka acak)
 export function buatKodeJanjiTemu(): string {
-    const karakter = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let acak = '';
-    for (let i = 0; i < 5; i++) {
-        acak += karakter[Math.floor(Math.random() * karakter.length)];
-    }
-    return `JT-${tanggalHariIni()}-${acak}`;
+    return `JT-${tanggalHariIni()}-${acakKarakter(5)}`;
+}
+
+// Contoh hasil: TGH-20261110-K7Q2X9PA (8 karakter acak)
+export function buatNomorTagihan(): string {
+    return `TGH-${tanggalHariIni()}-${acakKarakter(8)}`;
 }

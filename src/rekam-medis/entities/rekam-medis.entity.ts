@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, OneToOne, PrimaryGeneratedColumn, UpdateDateColumn, type Relation } from "typeorm";
 import { JanjiTemu } from "../../janji-temu/entities/janji-temu.entity.js";
-import { desimalTransformer } from "../../common/transformers/desimal.transformer.js";
+import { Tagihan } from "../../tagihan/entities/tagihan.entity.js";
 
 @Entity({ name: 'rekam_medis' })
 export class RekamMedis {
@@ -25,6 +25,10 @@ export class RekamMedis {
     // Tindakan umum (bukan diagnosis klinis), contoh: "Observasi, istirahat cukup"
     @Column({ type: 'text', nullable: true })
     tindakan: string | null;
+
+    // rekam_medis (1) -> (0..1) tagihan (hanya ada jika dokter meresepkan obat)
+    @OneToOne(() => Tagihan, (tagihan) => tagihan.rekamMedis)
+    tagihan: Relation<Tagihan> | null;
 
     @CreateDateColumn({ name: 'dibuat_pada' })
     dibuatPada: Date;

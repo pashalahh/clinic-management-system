@@ -9,6 +9,7 @@ import { Pasien } from '../pasien/entities/pasien.entity.js';
 import { Dokter } from '../dokter/entities/dokter.entity.js';
 import { In, Not, Repository } from 'typeorm';
 import { buatKodeJanjiTemu } from '../common/utils/buat-kode.js';
+import { bacaPelanggaranUnik } from '../common/utils/database-error.js';
 
 @Injectable()
 export class JanjiTemuService {
@@ -73,6 +74,16 @@ export class JanjiTemuService {
     }
   }
 
+  // Mengubah error unique index jadwal dari database 
+  private lemparKonflikJadwal(constraint?: string): void {
+    if (constraint === 'UQ_janji_temu_dokter_aktif') {
+      throw new ConflictException('Dokter sudah memiliki janji temu pada jadwal tersebut');
+    }
+    if (constraint === 'UQ_janji_temu_pasien_aktif') {
+      throw new ConflictException('Pasien sudah memiliki janji temu pada jadwal tersebut');
+    }
+  }
+
   async create(dto: CreateJanjiTemuDto): Promise<JanjiTemu> {
     const pasien = await this.pasienRepository.findOneBy({ id: dto.pasienId });
     if (!pasien) {
@@ -84,16 +95,27 @@ export class JanjiTemuService {
     this.cekJadwal(jadwal);
     await this.pastikanTidakBentrok(dto.dokterId, dto.pasienId, jadwal);
 
-    const janjiBaru = this.janjiTemuRepository.create({
-      kodeJanjiTemu: buatKodeJanjiTemu(),
-      pasienId: dto.pasienId,
-      dokterId: dto.dokterId,
-      jadwal,
-      keluhan: dto.keluhan,
-      status: StatusJanjiTemu.TERJADWAL,
-    });
-    const tersimpan = await this.janjiTemuRepository.save(janjiBaru);
-    return await this.findOne(tersimpan.id);
+    // cek kode janji temu unik, retry 3x jika kebetulan kembar
+    for (let percobaan = 0; percobaan < 3; percobaan++) {
+      try {
+        const janjiBaru = this.janjiTemuRepository.create({
+          kodeJanjiTemu: buatKodeJanjiTemu(),
+          pasienId: dto.pasienId,
+          dokterId: dto.dokterId,
+          jadwal,
+          keluhan: dto.keluhan,
+          status: StatusJanjiTemu.TERJADWAL,
+        });
+        const tersimpan = await this.janjiTemuRepository.save(janjiBaru);
+        return await this.findOne(tersimpan.id);
+      } catch (error) {
+        const pelanggaran = bacaPelanggaranUnik(error);
+        if (!pelanggaran) throw error;
+        this.lemparKonflikJadwal(pelanggaran.constraint);
+        // Selain bentrok jadwal, berarti kode janji temu kebetulan kembar -> coba lagi dengan kode baru
+      }
+    }
+    throw new ConflictException('Gagal membuat kode janji temu, silakan coba lagi');
   }
 
   async findAll(): Promise<JanjiTemu[]> {
@@ -124,7 +146,7 @@ export class JanjiTemuService {
     return rekamMedis;
   }
 
-  // Mengubah dokter / jadwal / keluhan / status dalam satu endpoint PATCH /janji-temu/:id
+  // Mengubah dokter / jadwal / keluhan / status dalam satu endpoint
   async update(id: string, dto: UpdateJanjiTemuDto): Promise<JanjiTemu> {
     const janjiTemu = await this.ambil(id);
 
@@ -166,6 +188,13 @@ export class JanjiTemuService {
         );
       }
 
+      // SELESAI hanya boleh lewat POST (satu transaksi: rekam medis + stok + tagihan + status).
+      if (dto.status === StatusJanjiTemu.SELESAI) {
+        throw new ConflictException(
+          'Status SELESAI diatur otomatis saat rekam medis dibuat (POST /rekam-medis)',
+        );
+      }
+
       if (dto.status === StatusJanjiTemu.DIBATALKAN) {
         if (!dto.alasanPembatalan || !dto.alasanPembatalan.trim()) {
           throw new BadRequestException('Alasan pembatalan wajib diisi jika status DIBATALKAN');
@@ -176,7 +205,13 @@ export class JanjiTemuService {
       janjiTemu.status = dto.status;
     }
 
-    await this.janjiTemuRepository.save(janjiTemu);
+    try {
+      await this.janjiTemuRepository.save(janjiTemu);
+    } catch (error) {
+      const pelanggaran = bacaPelanggaranUnik(error);
+      if (pelanggaran) this.lemparKonflikJadwal(pelanggaran.constraint);
+      throw error;
+    }
     return await this.findOne(id);
   }
 

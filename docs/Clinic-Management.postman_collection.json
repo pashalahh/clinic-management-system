@@ -1,8 +1,8 @@
 {
   "info": {
-    "_postman_id": "c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f607",
-    "name": "Clinic Management System API",
-    "description": "Koleksi pengujian lengkap Clinic Management System (NestJS + TypeORM + PostgreSQL).\n\nJalankan seluruh koleksi secara berurutan dengan Collection Runner. Request pertama membuat data uji unik, request berikutnya memakai ID yang disimpan otomatis, dan folder terakhir membersihkan semua data uji.\n\nPastikan variabel baseUrl menunjuk ke server yang berjalan (default http://localhost:3000).",
+    "_postman_id": "615f285d-ed3a-44c4-a192-9c0be33cfc56",
+    "name": "Clinic Management System API - Alur & ACID (Final)",
+    "description": "Koleksi pengujian Clinic Management System (NestJS + TypeORM + PostgreSQL) versi final dengan transaksi database.\n\nURUTAN: jalankan seluruh koleksi dengan Collection Runner dari atas ke bawah.\nA = alur pemakaian sistem bernomor, B = uji ACID/rollback, C = uji CRUD & validasi tiap modul.\nPastikan variabel baseUrl menunjuk ke server yang berjalan (default http://localhost:3000).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -11,21 +11,34 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Membuat data uji unik bila belum ada (supaya NIK, STR, email, dan nama tidak bentrok)",
-          "if (!pm.collectionVariables.get('runId')) {",
+          "// Data uji dibuat ulang setiap kali request A1 dijalankan (atau jika belum pernah dibuat),",
+          "// supaya NIK, STR, email, dan nama tidak bentrok dengan putaran sebelumnya.",
+          "if (!pm.collectionVariables.get('runId') || pm.info.requestName.startsWith('A1.')) {",
           "  const rnd = (n) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');",
           "  const id = rnd(6);",
-          "  const base = Date.now() + 14 * 24 * 3600 * 1000; // 14 hari dari sekarang",
+          "  const DAY = 24 * 3600 * 1000;",
+          "  const base = Date.now() + 14 * DAY;",
           "  const set = (k, v) => pm.collectionVariables.set(k, v);",
           "  set('runId', id);",
+          "  // --- data untuk folder C (CRUD & validasi)",
           "  set('namaDepartemen', 'Poli Uji ' + id);",
-          "  set('nik', '3301' + rnd(12));                       // 16 digit",
+          "  set('nik', '3301' + rnd(12));",
           "  set('nomorStr', 'STR-UJI-' + id);",
           "  set('emailDokter', 'dokter.' + id + '@klinik.example');",
           "  set('emailDokter2', 'dokter2.' + id + '@klinik.example');",
           "  set('jadwal1', new Date(base).toISOString());",
-          "  set('jadwal2', new Date(base + 24 * 3600 * 1000).toISOString());",
-          "  set('jadwal3', new Date(base + 2 * 24 * 3600 * 1000).toISOString());",
+          "  set('jadwal2', new Date(base + DAY).toISOString());",
+          "  set('jadwal3', new Date(base + 2 * DAY).toISOString());",
+          "  // --- data untuk folder A & B (alur utama)",
+          "  set('namaDepartemenAlur', 'Poli Umum ' + id);",
+          "  set('nikAlur', '3302' + rnd(12));",
+          "  set('nomorStrAlur', 'STR-ALUR-' + id);",
+          "  set('emailDokterAlur', 'rina.' + id + '@klinik.example');",
+          "  set('namaObat1', 'Paracetamol 500mg ' + id);",
+          "  set('namaObat2', 'Amoxicillin 500mg ' + id);",
+          "  set('namaObatCrud', 'Obat Uji CRUD ' + id);",
+          "  set('alurJadwal1', new Date(base + 5 * DAY).toISOString());",
+          "  set('alurJadwal2', new Date(base + 6 * DAY).toISOString());",
           "}"
         ]
       }
@@ -81,11 +94,1500 @@
       "key": "rekamMedisId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "alurDepartemenId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alurDokterId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alurObat1Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alurObat2Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alurPasienId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alurJanjiId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alurRekamMedisId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alurTagihanId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "uji_JanjiId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "uji_RekamMedisId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "stokSebelum",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "obatCrudId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "runId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
     {
-      "name": "0. Cek Server",
+      "name": "A. ALUR PENGGUNAAN (jalankan berurutan A1 -> A16)",
+      "description": "Alur nyata sebuah klinik dari nol sampai selesai bayar (simulasi). Jalankan folder ini dengan Collection Runner. Data demo ini sengaja TIDAK dihapus di akhir karena rekam medis yang sudah punya tagihan tidak boleh dihapus.",
+      "item": [
+        {
+          "name": "A1. [Sistem] Cek server hidup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": []
+            },
+            "description": "LANGKAH 1. Memastikan server NestJS berjalan. Request ini juga membuat data uji baru yang unik (NIK, STR, email, nama obat) untuk satu putaran alur."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Server hidup (status 200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A2. [Admin] Buat departemen / poli",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/departemen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departemen"
+              ]
+            },
+            "description": "LANGKAH 2. Admin membuat poli. Dokter harus punya departemen.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaDepartemen\": \"{{namaDepartemenAlur}}\",\n  \"deskripsi\": \"Poli untuk demo alur transaksi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('alurDepartemenId', json.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A3. [Admin] Daftarkan dokter",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/dokter",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dokter"
+              ]
+            },
+            "description": "LANGKAH 3. Admin mendaftarkan dokter ke poli.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"departemenId\": \"{{alurDepartemenId}}\",\n  \"namaLengkap\": \"dr. Rina Kusuma\",\n  \"nomorStr\": \"{{nomorStrAlur}}\",\n  \"spesialisasi\": \"Dokter Umum\",\n  \"email\": \"{{emailDokterAlur}}\",\n  \"nomorTelepon\": \"081234567890\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('alurDokterId', json.data.id);",
+                  "pm.test('Dokter aktif', () => pm.expect(json.data.statusAktif).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A4. [Apoteker] Tambah obat 1: Paracetamol (stok 10, Rp5.000)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": "LANGKAH 4. Apoteker mengisi data obat. Ini padanan 'Book' di PDF dosen (barang yang punya stok & harga).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaObat\": \"{{namaObat1}}\",\n  \"satuan\": \"strip\",\n  \"harga\": 5000,\n  \"stok\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('alurObat1Id', json.data.id);",
+                  "pm.test('Stok awal 10 & harga 5000 (number)', () => { pm.expect(json.data.stok).to.eql(10); pm.expect(json.data.harga).to.eql(5000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A5. [Apoteker] Tambah obat 2: Amoxicillin (stok 5, Rp12.000)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": "LANGKAH 5. Obat kedua.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaObat\": \"{{namaObat2}}\",\n  \"satuan\": \"strip\",\n  \"harga\": 12000,\n  \"stok\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('alurObat2Id', json.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A6. [Pasien] Daftar sebagai pasien baru",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pasien",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pasien"
+              ]
+            },
+            "description": "LANGKAH 6. Pasien mendaftar (di klinik nyata biasanya dilakukan petugas pendaftaran). Sistem memberi nomor rekam medis otomatis.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaLengkap\": \"Budi Santoso\",\n  \"nik\": \"{{nikAlur}}\",\n  \"jenisKelamin\": \"LAKI_LAKI\",\n  \"tanggalLahir\": \"1990-01-01\",\n  \"alamat\": \"Jl. Merdeka No. 10, Kota Contoh\",\n  \"nomorTelepon\": \"081298765432\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('alurPasienId', json.data.id);",
+                  "pm.test('Nomor rekam medis otomatis', () => pm.expect(json.data.nomorRekamMedis).to.match(/^RM-\\d{8}-\\d{4}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A7. [Pasien] Lihat daftar dokter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dokter",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dokter"
+              ]
+            },
+            "description": "LANGKAH 7. Pasien memilih dokter."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Dokter kita ada di daftar', () => pm.expect(json.data.some(d => d.id === pm.collectionVariables.get('alurDokterId'))).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A8. [Pasien] Buat janji temu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu"
+              ]
+            },
+            "description": "LANGKAH 8. Pasien memesan jadwal. Status awal: TERJADWAL.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pasienId\": \"{{alurPasienId}}\",\n  \"dokterId\": \"{{alurDokterId}}\",\n  \"keluhan\": \"Demam dan batuk sejak tiga hari\",\n  \"jadwal\": \"{{alurJadwal1}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('alurJanjiId', json.data.id);",
+                  "pm.test('Status awal TERJADWAL', () => pm.expect(json.data.status).to.eql('TERJADWAL'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A9. [Admin klinik] Konfirmasi janji temu",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu/{{alurJanjiId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu",
+                "{{alurJanjiId}}"
+              ]
+            },
+            "description": "LANGKAH 9. Klinik mengonfirmasi jadwal. Hanya janji DIKONFIRMASI yang boleh diperiksa.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DIKONFIRMASI\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Status DIKONFIRMASI', () => pm.expect(json.data.status).to.eql('DIKONFIRMASI'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A10. [Dokter] PERIKSA & SELESAIKAN (TRANSAKSI COMMIT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis"
+              ]
+            },
+            "description": "LANGKAH 10 - INTI TRANSAKSI. Satu request, satu transaksi database: rekam medis disimpan -> tagihan dibuat -> stok obat dipotong -> detail tagihan disimpan -> janji jadi SELESAI. Semua berhasil = COMMIT.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janjiTemuId\": \"{{alurJanjiId}}\",\n  \"catatanKunjungan\": \"Demam dan batuk. Disarankan istirahat dan banyak minum air putih.\",\n  \"tindakan\": \"Observasi dan edukasi\",\n  \"resep\": [\n    {\n      \"obatId\": \"{{alurObat1Id}}\",\n      \"jumlah\": 2\n    },\n    {\n      \"obatId\": \"{{alurObat2Id}}\",\n      \"jumlah\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Janji otomatis SELESAI', () => pm.expect(json.data.janjiTemu.status).to.eql('SELESAI'));",
+                  "pm.test('Tagihan terbentuk, belum bayar', () => { pm.expect(json.data.tagihan).to.be.an('object'); pm.expect(json.data.tagihan.status).to.eql('BELUM_BAYAR'); });",
+                  "pm.test('Total tagihan = 2x5000 + 1x12000 = 22000', () => pm.expect(json.data.tagihan.total).to.eql(22000));",
+                  "pm.test('Ada 2 baris detail tagihan', () => pm.expect(json.data.tagihan.detail.length).to.eql(2));",
+                  "pm.collectionVariables.set('alurRekamMedisId', json.data.id);",
+                  "pm.collectionVariables.set('alurTagihanId', json.data.tagihan.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A11. [Apoteker] Cek stok obat 1 berkurang (10 -> 8)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{alurObat1Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{alurObat1Id}}"
+              ]
+            },
+            "description": "LANGKAH 11. Bukti stok terpotong otomatis."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Stok obat 1 = 8', () => pm.expect(json.data.stok).to.eql(8));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A12. [Apoteker] Cek stok obat 2 berkurang (5 -> 4)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{alurObat2Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{alurObat2Id}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Stok obat 2 = 4', () => pm.expect(json.data.stok).to.eql(4));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A13. [Kasir] Lihat tagihan pasien",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tagihan/{{alurTagihanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tagihan",
+                "{{alurTagihanId}}"
+              ]
+            },
+            "description": "LANGKAH 13. Kasir melihat rincian tagihan."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Nomor tagihan otomatis', () => pm.expect(json.data.nomorTagihan).to.match(/^TGH-\\d{8}-[A-Z0-9]{8}$/));",
+                  "pm.test('Harga di detail = snapshot harga saat transaksi', () => pm.expect(json.data.detail.map(d => d.subtotal).sort((a,b)=>a-b)).to.eql([10000, 12000]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A14. [Kasir] Bayar tagihan (SIMULASI)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tagihan/{{alurTagihanId}}/bayar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tagihan",
+                "{{alurTagihanId}}",
+                "bayar"
+              ]
+            },
+            "description": "LANGKAH 14. PEMBAYARAN SIMULASI: hanya mengubah status tagihan BELUM_BAYAR -> LUNAS. Tidak ada uang, payment gateway, atau kartu."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Status LUNAS', () => pm.expect(json.data.status).to.eql('LUNAS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A15. [Kasir] Bayar lagi (harus ditolak)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tagihan/{{alurTagihanId}}/bayar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tagihan",
+                "{{alurTagihanId}}",
+                "bayar"
+              ]
+            },
+            "description": "LANGKAH 15. Tagihan yang sudah lunas tidak bisa dibayar dua kali."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: sudah lunas', () => pm.expect([].concat(json.message).join(' ')).to.include(\"sudah lunas\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A16. [Pasien] Lihat rekam medis dari janji temu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu/{{alurJanjiId}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu",
+                "{{alurJanjiId}}",
+                "rekam-medis"
+              ]
+            },
+            "description": "LANGKAH 16. Selesai. Pasien/dokter dapat melihat hasil kunjungan."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Rekam medis sesuai', () => pm.expect(json.data.id).to.eql(pm.collectionVariables.get('alurRekamMedisId')));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "B. UJI ACID, COMMIT & ROLLBACK (jalankan setelah A)",
+      "description": "Membuktikan Atomicity, Consistency, Isolation, Durability. Wajib dijalankan SETELAH folder A (memakai dokter, pasien, dan obat dari A).\n\nIsolation (dua request bersamaan) tidak bisa ditiru Postman karena request dikirim satu per satu. Uji manual dengan dua curl sekaligus (ganti ID):\n\ncurl -X POST http://localhost:3000/rekam-medis -H 'Content-Type: application/json' -d @body.json &\ncurl -X POST http://localhost:3000/rekam-medis -H 'Content-Type: application/json' -d @body.json &\nwait\n\nHasil yang benar: satu 201, satu 409.",
+      "item": [
+        {
+          "name": "B1. [Setup] Buat janji temu untuk uji rollback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu"
+              ]
+            },
+            "description": "Janji baru untuk percobaan yang sengaja dibuat gagal.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pasienId\": \"{{alurPasienId}}\",\n  \"dokterId\": \"{{alurDokterId}}\",\n  \"keluhan\": \"Kontrol ulang\",\n  \"jadwal\": \"{{alurJadwal2}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('uji_JanjiId', json.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B2. [Setup] Konfirmasi janji",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu/{{uji_JanjiId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu",
+                "{{uji_JanjiId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DIKONFIRMASI\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('DIKONFIRMASI', () => pm.expect(json.data.status).to.eql('DIKONFIRMASI'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B3. [Atomicity] Catat stok obat 1 SEBELUM transaksi gagal",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{alurObat1Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{alurObat1Id}}"
+              ]
+            },
+            "description": "Menyimpan stok saat ini untuk dibandingkan sesudah ROLLBACK."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('stokSebelum', json.data.stok);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B4. [Atomicity] Resep: obat 1 x1 + obat 2 x999 (stok tidak cukup) -> ROLLBACK",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis"
+              ]
+            },
+            "description": "Obat 2 stoknya hanya 4 tetapi diminta 999. Transaksi gagal di tengah jalan, semua perubahan dibatalkan (ROLLBACK).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janjiTemuId\": \"{{uji_JanjiId}}\",\n  \"catatanKunjungan\": \"Uji rollback\",\n  \"tindakan\": \"-\",\n  \"resep\": [\n    {\n      \"obatId\": \"{{alurObat1Id}}\",\n      \"jumlah\": 1\n    },\n    {\n      \"obatId\": \"{{alurObat2Id}}\",\n      \"jumlah\": 999\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=400 & ada message', () => { pm.expect(json.statusCode).to.eql(400); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: tidak mencukupi', () => pm.expect([].concat(json.message).join(' ')).to.include(\"tidak mencukupi\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B5. [Atomicity] Stok obat 1 TIDAK berubah",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{alurObat1Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{alurObat1Id}}"
+              ]
+            },
+            "description": "Bukti rollback #1: stok tidak ikut berkurang."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Stok sama dengan sebelum transaksi gagal', () => pm.expect(json.data.stok).to.eql(Number(pm.collectionVariables.get('stokSebelum'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B6. [Atomicity] Janji masih DIKONFIRMASI & tanpa rekam medis",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu/{{uji_JanjiId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu",
+                "{{uji_JanjiId}}"
+              ]
+            },
+            "description": "Bukti rollback #2: status tidak lompat ke SELESAI dan rekam medis tidak tersimpan setengah jadi."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Status masih DIKONFIRMASI', () => pm.expect(json.data.status).to.eql('DIKONFIRMASI'));",
+                  "pm.test('Tidak ada rekam medis tersisa', () => pm.expect(json.data.rekamMedis).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B7. [Atomicity] Obat tidak ditemukan -> ROLLBACK",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janjiTemuId\": \"{{uji_JanjiId}}\",\n  \"catatanKunjungan\": \"Uji obat tidak ada\",\n  \"resep\": [\n    {\n      \"obatId\": \"{{alurObat1Id}}\",\n      \"jumlah\": 1\n    },\n    {\n      \"obatId\": \"{{unknownId}}\",\n      \"jumlah\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=404 & ada message', () => { pm.expect(json.statusCode).to.eql(404); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: tidak ditemukan', () => pm.expect([].concat(json.message).join(' ')).to.include(\"tidak ditemukan\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B8. [Atomicity] Stok obat 1 tetap tidak berubah (setelah gagal kedua)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{alurObat1Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{alurObat1Id}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Stok tetap sama', () => pm.expect(json.data.stok).to.eql(Number(pm.collectionVariables.get('stokSebelum'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B9. [Consistency] Jumlah obat 0 ditolak",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janjiTemuId\": \"{{uji_JanjiId}}\",\n  \"catatanKunjungan\": \"x\",\n  \"resep\": [\n    {\n      \"obatId\": \"{{alurObat1Id}}\",\n      \"jumlah\": 0\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=400 & ada message', () => { pm.expect(json.statusCode).to.eql(400); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: Jumlah obat minimal 1', () => pm.expect([].concat(json.message).join(' ')).to.include(\"Jumlah obat minimal 1\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B10. [Consistency] Jumlah obat negatif ditolak",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janjiTemuId\": \"{{uji_JanjiId}}\",\n  \"catatanKunjungan\": \"x\",\n  \"resep\": [\n    {\n      \"obatId\": \"{{alurObat1Id}}\",\n      \"jumlah\": -3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=400 & ada message', () => { pm.expect(json.statusCode).to.eql(400); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: Jumlah obat minimal 1', () => pm.expect([].concat(json.message).join(' ')).to.include(\"Jumlah obat minimal 1\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B11. [Consistency] SELESAI tidak boleh lewat PATCH",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu/{{uji_JanjiId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu",
+                "{{uji_JanjiId}}"
+              ]
+            },
+            "description": "Status SELESAI hanya lahir dari transaksi rekam medis.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SELESAI\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: diatur otomatis', () => pm.expect([].concat(json.message).join(' ')).to.include(\"diatur otomatis\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B12. [Consistency] Rekam medis kedua untuk janji A (sudah SELESAI) ditolak",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janjiTemuId\": \"{{alurJanjiId}}\",\n  \"catatanKunjungan\": \"Duplikat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B13. [Consistency] Hapus rekam medis yang punya tagihan ditolak",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis/{{alurRekamMedisId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis",
+                "{{alurRekamMedisId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: tagihan', () => pm.expect([].concat(json.message).join(' ')).to.include(\"tagihan\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B14. [Consistency] Hapus obat yang sudah dipakai di tagihan ditolak",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{alurObat1Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{alurObat1Id}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: tagihan', () => pm.expect([].concat(json.message).join(' ')).to.include(\"tagihan\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B15. [Isolation] Dokter & jam sama sudah terisi -> 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu"
+              ]
+            },
+            "description": "Pengecekan ada di kode DAN dijaga unique index database.\n\nIsolation (dua request bersamaan) tidak bisa ditiru Postman karena request dikirim satu per satu. Uji manual dengan dua curl sekaligus (ganti ID):\n\ncurl -X POST http://localhost:3000/rekam-medis -H 'Content-Type: application/json' -d @body.json &\ncurl -X POST http://localhost:3000/rekam-medis -H 'Content-Type: application/json' -d @body.json &\nwait\n\nHasil yang benar: satu 201, satu 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pasienId\": \"{{alurPasienId}}\",\n  \"dokterId\": \"{{alurDokterId}}\",\n  \"keluhan\": \"Bentrok\",\n  \"jadwal\": \"{{alurJadwal2}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: Dokter sudah memiliki janji temu', () => pm.expect([].concat(json.message).join(' ')).to.include(\"Dokter sudah memiliki janji temu\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B16. [Durability/Commit] Rekam medis TANPA resep -> tetap COMMIT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janjiTemuId\": \"{{uji_JanjiId}}\",\n  \"catatanKunjungan\": \"Kontrol baik, tidak perlu obat\",\n  \"tindakan\": \"Edukasi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Janji SELESAI', () => pm.expect(json.data.janjiTemu.status).to.eql('SELESAI'));",
+                  "pm.test('Tanpa resep = tanpa tagihan', () => pm.expect(json.data.tagihan).to.eql(null));",
+                  "pm.collectionVariables.set('uji_RekamMedisId', json.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B17. [Atomicity] Hapus rekam medis -> status janji kembali DIKONFIRMASI",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rekam-medis/{{uji_RekamMedisId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rekam-medis",
+                "{{uji_RekamMedisId}}"
+              ]
+            },
+            "description": "Hapus + kembalikan status berjalan dalam satu transaksi."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B18. Cek status janji kembali DIKONFIRMASI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu/{{uji_JanjiId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu",
+                "{{uji_JanjiId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Kembali DIKONFIRMASI', () => pm.expect(json.data.status).to.eql('DIKONFIRMASI'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B19. [Pembersihan] Batalkan janji uji",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/janji-temu/{{uji_JanjiId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "janji-temu",
+                "{{uji_JanjiId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DIBATALKAN\",\n  \"alasanPembatalan\": \"Selesai pengujian ACID\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('DIBATALKAN', () => pm.expect(json.data.status).to.eql('DIBATALKAN'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "C0. Cek Server",
       "description": "Memastikan server dan database sudah hidup sebelum pengujian dimulai.",
       "item": [
         {
@@ -143,7 +1645,7 @@
       ]
     },
     {
-      "name": "1. Departemen",
+      "name": "C1. Departemen",
       "description": "CRUD departemen (relasi: 1 departemen punya banyak dokter).",
       "item": [
         {
@@ -515,7 +2017,7 @@
       ]
     },
     {
-      "name": "2. Dokter",
+      "name": "C2. Dokter",
       "description": "CRUD dokter (relasi: dokter wajib milik satu departemen).",
       "item": [
         {
@@ -897,7 +2399,7 @@
       ]
     },
     {
-      "name": "3. Pasien",
+      "name": "C3. Pasien",
       "description": "CRUD pasien fiktif.",
       "item": [
         {
@@ -1278,7 +2780,7 @@
       ]
     },
     {
-      "name": "4. Janji Temu",
+      "name": "C4. Janji Temu",
       "description": "Membuat janji (relasi pasien + dokter), validasi jadwal, dan konfirmasi.",
       "item": [
         {
@@ -1873,7 +3375,7 @@
       ]
     },
     {
-      "name": "5. Rekam Medis",
+      "name": "C5. Rekam Medis",
       "description": "Catatan kunjungan: relasi 1 janji temu -> 0..1 rekam medis dan aturan bisnisnya.",
       "item": [
         {
@@ -1888,7 +3390,7 @@
                   "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
                   "const json = pm.response.json();",
                   "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
-                  "pm.test('Pesan status', () => pm.expect(json.message).to.include('DIKONFIRMASI atau SELESAI'));"
+                  "pm.test('Pesan status', () => pm.expect(json.message).to.include('berstatus DIKONFIRMASI'));"
                 ]
               }
             }
@@ -1984,7 +3486,7 @@
                   "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
                   "const json = pm.response.json();",
                   "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
-                  "pm.test('Pesan sudah ada', () => pm.expect(json.message).to.include('sudah memiliki rekam medis'));"
+                  "pm.test('Janji sudah SELESAI (sudah diperiksa)', () => pm.expect(json.message).to.include('status saat ini: SELESAI'));"
                 ]
               }
             }
@@ -2418,7 +3920,7 @@
       ]
     },
     {
-      "name": "6. Status & Pembatalan Janji Temu",
+      "name": "C6. Status & Pembatalan Janji Temu",
       "description": "Menguji alur status (state machine) pada janji B.",
       "item": [
         {
@@ -2707,7 +4209,7 @@
       ]
     },
     {
-      "name": "7. Konflik Penghapusan (Integritas Relasi)",
+      "name": "C7. Konflik Penghapusan (Integritas Relasi)",
       "description": "Membuktikan data yang masih dipakai relasi tidak bisa dihapus.",
       "item": [
         {
@@ -2845,7 +4347,7 @@
       ]
     },
     {
-      "name": "8. Pembersihan (Delete)",
+      "name": "C8. Pembersihan (Delete)",
       "description": "Menghapus semua data uji dari anak ke induk, sekaligus menguji operasi DELETE.",
       "item": [
         {
@@ -3105,6 +4607,632 @@
             },
             "description": "Membuktikan data benar-benar hilang.\n\nHasil yang diharapkan: HTTP 404."
           }
+        }
+      ]
+    },
+    {
+      "name": "C9. Obat (CRUD & Validasi)",
+      "description": "",
+      "item": [
+        {
+          "name": "9.1 Tambah obat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaObat\": \"{{namaObatCrud}}\",\n  \"satuan\": \"botol\",\n  \"harga\": 25000.5,\n  \"stok\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=201', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(201); pm.expect(json).to.have.property('data'); });",
+                  "pm.collectionVariables.set('obatCrudId', json.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.2 Tambah obat - nama kembar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaObat\": \"{{namaObatCrud}}\",\n  \"satuan\": \"botol\",\n  \"harga\": 1000,\n  \"stok\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=409 & ada message', () => { pm.expect(json.statusCode).to.eql(409); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: sudah ada', () => pm.expect([].concat(json.message).join(' ')).to.include(\"sudah ada\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.3 Tambah obat - harga negatif",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaObat\": \"Obat Minus\",\n  \"satuan\": \"botol\",\n  \"harga\": -1,\n  \"stok\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=400 & ada message', () => { pm.expect(json.statusCode).to.eql(400); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: Harga tidak boleh negatif', () => pm.expect([].concat(json.message).join(' ')).to.include(\"Harga tidak boleh negatif\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.4 Tambah obat - stok negatif",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaObat\": \"Obat Minus 2\",\n  \"satuan\": \"botol\",\n  \"harga\": 1000,\n  \"stok\": -5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=400 & ada message', () => { pm.expect(json.statusCode).to.eql(400); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: Stok tidak boleh negatif', () => pm.expect([].concat(json.message).join(' ')).to.include(\"Stok tidak boleh negatif\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.5 Tambah obat - field tidak dikenal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"namaObat\": \"Obat X\",\n  \"satuan\": \"botol\",\n  \"harga\": 1000,\n  \"stok\": 1,\n  \"diskon\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=400 & ada message', () => { pm.expect(json.statusCode).to.eql(400); pm.expect(json).to.have.property('message'); });",
+                  "pm.test('Pesan mengandung: diskon should not exist', () => pm.expect([].concat(json.message).join(' ')).to.include(\"diskon should not exist\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.6 Lihat semua obat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Data berupa array', () => pm.expect(json.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.7 Lihat satu obat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{obatCrudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{obatCrudId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Harga bertipe number', () => pm.expect(json.data.harga).to.eql(25000.5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.8 Lihat obat - ID tidak ditemukan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{unknownId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{unknownId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=404 & ada message', () => { pm.expect(json.statusCode).to.eql(404); pm.expect(json).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.9 Ubah stok obat",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{obatCrudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{obatCrudId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stok\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Stok 50', () => pm.expect(json.data.stok).to.eql(50));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.10 Nonaktifkan obat",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{obatCrudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{obatCrudId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statusAktif\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Nonaktif', () => pm.expect(json.data.statusAktif).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.11 Hapus obat (belum dipakai)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{obatCrudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{obatCrudId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.12 Cek obat sudah terhapus",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/obat/{{obatCrudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "obat",
+                "{{obatCrudId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=404 & ada message', () => { pm.expect(json.statusCode).to.eql(404); pm.expect(json).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "C10. Tagihan (Validasi)",
+      "description": "",
+      "item": [
+        {
+          "name": "10.1 Lihat semua tagihan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tagihan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tagihan"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format sukses: success=true & statusCode=200', () => { pm.expect(json.success).to.eql(true); pm.expect(json.statusCode).to.eql(200); pm.expect(json).to.have.property('data'); });",
+                  "pm.test('Data berupa array', () => pm.expect(json.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10.2 Lihat tagihan - ID tidak ditemukan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tagihan/{{unknownId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tagihan",
+                "{{unknownId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=404 & ada message', () => { pm.expect(json.statusCode).to.eql(404); pm.expect(json).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10.3 Bayar tagihan - ID tidak ditemukan",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tagihan/{{unknownId}}/bayar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tagihan",
+                "{{unknownId}}",
+                "bayar"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=404 & ada message', () => { pm.expect(json.statusCode).to.eql(404); pm.expect(json).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10.4 Lihat tagihan - format ID salah",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tagihan/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tagihan",
+                "abc"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code = 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Waktu respons < 3000 ms', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "const json = pm.response.json();",
+                  "pm.test('Format error: statusCode=400 & ada message', () => { pm.expect(json.statusCode).to.eql(400); pm.expect(json).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

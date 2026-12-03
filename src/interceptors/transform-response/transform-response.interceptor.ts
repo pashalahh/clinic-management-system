@@ -2,7 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-// Definisikan format terlebih dahulu
+// Definisikan format 
 export interface ResponseStandar<T> {
     success: boolean;
     message: string;
@@ -15,7 +15,6 @@ const PESAN_METHOD: Record<string, string> = {
     GET: 'Data berhasil diambil',
     POST: 'Data berhasil dibuat',
     PATCH: 'Data berhasil diperbarui',
-    PUT: 'Data berhasil diperbarui',
     DELETE: 'Data berhasil dihapus',
 };
 

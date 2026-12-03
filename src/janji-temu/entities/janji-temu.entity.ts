@@ -7,11 +7,19 @@ import { RekamMedis } from "../../rekam-medis/entities/rekam-medis.entity.js";
 @Entity({ name: 'janji_temu' })
 // Mempercepat pengecekan bentrok jadwal dokter
 @Index('IDX_janji_temu_dokter_jadwal', ['dokterId', 'jadwal'])
+// Jaring pengaman DATABASE (Isolation): dokter / pasien tidak bisa punya 2 janji AKTIF di jam yang sama
+@Index('UQ_janji_temu_dokter_aktif', ['dokterId', 'jadwal'], {
+    unique: true,
+    where: `"status" IN ('TERJADWAL', 'DIKONFIRMASI')`,
+})
+@Index('UQ_janji_temu_pasien_aktif', ['pasienId', 'jadwal'], {
+    unique: true,
+    where: `"status" IN ('TERJADWAL', 'DIKONFIRMASI')`,
+})
 export class JanjiTemu {
     @PrimaryGeneratedColumn('uuid')
     id: string;
 
-    // Dibuat otomatis oleh sistem, contoh: JT-20261109-K7Q2X
     @Column({ name: 'kode_janji_temu', type: 'varchar', length: 30, unique: true })
     kodeJanjiTemu: string;
 
@@ -37,7 +45,6 @@ export class JanjiTemu {
     @Column({ name: 'dokter_id', type: 'uuid' })
     dokterId: string;
 
-    // timestamptz = timestamp dengan zona waktu (disimpan UTC di database)
     @Column({ type: 'timestamptz' })
     jadwal: Date;
 

@@ -2,6 +2,7 @@ import { Column, CreateDateColumn, Entity, JoinColumn, OneToOne, PrimaryGenerate
 import { JanjiTemu } from "../../janji-temu/entities/janji-temu.entity.js";
 import { Tagihan } from "../../tagihan/entities/tagihan.entity.js";
 
+
 @Entity({ name: 'rekam_medis' })
 export class RekamMedis {
     @PrimaryGeneratedColumn('uuid')
@@ -31,7 +32,7 @@ export class RekamMedis {
     tagihan: Relation<Tagihan> | null;
 
     @CreateDateColumn({ name: 'dibuat_pada' })
-    dibuatPada: Date;
+    dibuatPada: Date;              
 
     @UpdateDateColumn({ name: 'diperbarui_pada' })
     diperbaruiPada: Date;
